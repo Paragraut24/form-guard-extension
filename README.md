@@ -1,297 +1,54 @@
-# PhishGuard — Real-Time Phishing Detector
+<p align="center"><img src="icons/icon128.png" width="84" alt="PhishGuard shield"></p>
 
-A Chrome browser extension (Manifest V3) that protects you from phishing attacks in real time. PhishGuard analyzes every URL you visit, flags suspicious links on the page, intercepts dangerous form submissions, detects clipboard hijacking, and blocks confirmed phishing pages before they can do harm.
+# PhishGuard
 
----
+**Chrome extension · Manifest V3 · v1.2.0**
 
-## Features
+PhishGuard checks the page you’re visiting and flags suspicious links and forms before you share information. Open the shield in Chrome’s toolbar to scan a page on demand, review its status or adjust how often you see warnings.
 
-### 🛡️ Real-Time Protection
-- **Auto URL Scanning** — every page you navigate to is analyzed automatically
-- **Link Hover Warnings** — suspicious links are highlighted with a yellow warning border and tooltip before you even click
-- **Click Interception** — links with a high risk score trigger a full background analysis before navigation proceeds
-- **Form Protection** — detects and blocks suspicious form submissions (HTTP forms, cross-domain submits, hidden forms, combined password/PIN/SSN fields)
-- **Clipboard Hijack Detection** — alerts you when a website tries to silently swap what you paste (common in crypto address theft)
-- **Full Block Screen** — confirmed phishing pages are redirected to a warning screen with options to go back, preview safely, or proceed with double confirmation
+[Install](#install-in-chrome) · [Permissions](#what-the-extension-can-access) · [Security checklist](SECURITY_CHECKLIST.md)
 
-### 🤖 Advanced Detection (Phase 2 - NEW!)
-- **ML-Powered Analysis** — machine learning analyzer detects typosquatting, free hosting abuse, and obfuscation techniques
-- **Ensemble Scoring** — combines 3 independent detection layers:
-  - Pattern Analysis (20%): Phishing indicators, suspicious TLDs, keywords
-  - ML Prediction (30%): Feature-based risk scoring with confidence metrics
-  - VirusTotal (50%): Multi-engine consensus from 70+ security vendors
-- **Intelligent Caching** — IndexedDB-based cache stores results for 7 days, making repeat scans 600x faster
-- **Rate Limiting** — protects VirusTotal API quota with intelligent fallback to local analysis
-- **Performance Optimization** — parallel analysis, early-exit for high-risk URLs, sub-second response times
+## Install in Chrome
 
-### 📊 User Interface
-- **Browser Notifications** — desktop notification fires every time a threat is blocked
-- **Detailed Score Breakdown** — see exactly how each detection layer contributed to the final verdict
-- **Global Threats Dashboard** — live feed of active phishing URLs pulled from OpenPhish, filterable by category
-- **Whitelist & Blacklist** — manually trust or block any domain
-- **Scan History** — last 100 scanned URLs with scores and timestamps
-- **Dark/Light Theme** — persisted theme toggle in the popup
-
----
-
-## How It Works
-
-### Detection Pipeline
-
-Every URL goes through this multi-layered analysis chain:
-
-1. **Cache Check** ⚡ — checks IndexedDB cache first (7-day expiry)
-   - Cache hit: return result in <10ms
-   - Cache miss: proceed to full analysis
-
-2. **Whitelist** — user-trusted domains are passed immediately as safe
-
-3. **Blacklist** — user-blocked domains are flagged as malicious instantly
-
-4. **Hardcoded Trusted Domains** — well-known domains (Google, GitHub, etc.) are passed without further checks
-
-5. **Parallel Local Analysis** 🚀 — runs simultaneously:
-   - **Pattern Indicators**: Scores based on free hosting, suspicious TLDs, keywords, HTTPS, IP addresses, URL structure
-   - **ML Analyzer**: Feature extraction (15+ features), typosquatting detection, obfuscation analysis, confidence scoring
-
-6. **Early Exit Optimization** — if combined local score ≥ 70, mark as malicious without API call (saves quota)
-
-7. **Rate Limit Check** — verifies VirusTotal API quota before calling (4 req/min free tier)
-   - Rate limited: falls back to local analysis
-   - Available: proceeds to API call
-
-8. **VirusTotal API** *(optional)* — submits URL, waits for multi-engine results
-
-9. **Ensemble Scoring** — combines all three layers:
-   ```
-   Ensemble Mode (with API key):
-   final score = (indicators × 20%) + (ML × 30%) + (VirusTotal × 50%)
-   
-   Local Mode (no API key or rate-limited):
-   final score = (indicators × 40%) + (ML × 60%)
-   ```
-
-10. **Cache Result** — stores result in IndexedDB for 7 days
-
-11. **Final Verdict**:
-    - `safe` (0-39)
-    - `suspicious` (40-69)
-    - `malicious` (70-100)
-
-### ML Analyzer (Phase 2)
-
-The `MLAnalyzer` module provides advanced feature-based detection:
-
-**Detection Capabilities**:
-- **Typosquatting Detection** — uses Levenshtein distance to detect domains that mimic popular brands
-  - `gooogle.com` vs `google.com` → similarity: 92.3% → HIGH RISK
-  - `paypa1.com` vs `paypal.com` → similarity: 85.7% → MEDIUM RISK
-  
-- **Feature Extraction** (15+ features analyzed):
-  - URL/domain/path lengths
-  - Special character counts (dots, hyphens, digits)
-  - Protocol security (HTTPS vs HTTP)
-  - Obfuscation indicators (encoded chars, unicode)
-  - Subdomain complexity
-  - Free hosting detection
-  - Suspicious keyword frequency
-
-- **Risk Scoring** — weighted scoring across all features with confidence metrics
-  - Free hosting: +35 pts
-  - Suspicious TLD: +35 pts
-  - IP address: +30 pts
-  - No HTTPS: +25 pts
-  - Typosquatting: +45 pts (high similarity)
-  - Suspicious keywords: +8 pts each
-
-- **Confidence Calculation** — assesses how certain the model is about its prediction
-  - Multiple high-risk indicators → higher confidence
-  - Example: 89% confident this is malicious
-
-**Performance**:
-- Analysis time: 50-100ms per URL
-- Runs in parallel with pattern analysis
-- No external API calls required
-
-### Content Script (In-Page Protection)
-
-Injected into every webpage to provide real-time protection without leaving the page:
-
-- Listens for `mouseover` events on links and runs a quick client-side check
-- Intercepts `click` events on suspicious links and requests a full analysis before navigating
-- Intercepts `submit` events on forms and analyzes them for phishing patterns
-- Monitors `copy`/`paste` events and compares what was copied vs. what actually gets pasted
-
----
-
-## Project Structure
-
-```
-phishguard-extension/
-├── manifest.json                  # Extension manifest (MV3)
-├── background/
-│   ├── service-worker.js          # Core analysis engine, ensemble scoring, caching
-│   ├── ml-analyzer.js             # ML feature extraction & typosquatting (ACTIVE)
-│   ├── secure-storage.js          # Encrypted API key storage (AES-256-GCM)
-│   ├── message-security.js        # Message validation & rate limiting
-│   ├── cache-manager.js           # IndexedDB cache with 7-day TTL (ACTIVE)
-│   ├── rate-limiter.js            # VirusTotal API rate limiter (ACTIVE)
-│   ├── virustotal-api.js          # VirusTotal API v3 integration
-│   ├── clipboard-protector.js     # Clipboard hijack detection module
-│   ├── dom-monitor.js             # MutationObserver for dynamic DOM changes
-│   └── render-fingerprint.js      # CSS/font fingerprinting for clone detection
-├── content/
-│   ├── content-script.js          # In-page link, form, clipboard monitoring
-│   └── warning-styles.css         # Styles for in-page warnings and tooltips
-├── popup/
-│   ├── popup.html                 # Toolbar popup UI
-│   ├── popup.js                   # Popup logic (stats, history, lists)
-│   └── popup.css                  # Popup styles
-├── options/
-│   ├── options.html               # Settings page
-│   ├── options.js                 # Settings logic
-│   └── options.css                # Settings styles
-├── blocked.html                   # Full-screen block warning page
-├── blocked.js                     # Block page logic (back, preview, proceed)
-├── preview.html                   # Sandboxed site preview
-├── preview.js                     # Preview page logic
-├── global-threats.html            # Live phishing feed dashboard
-├── global-threats.js              # OpenPhish feed + filter logic
-├── global-threats.css             # Threats dashboard styles
-├── theme.js                       # Dark/light theme manager
-└── icons/                         # Extension icons (16, 48, 128px)
+```bash
+git clone https://github.com/Paragraut24/form-guard-extension.git
 ```
 
----
+1. Open `chrome://extensions/` and enable **Developer mode**.
+2. Select **Load unpacked** and choose the **form-guard-extension** folder containing [manifest.json](manifest.json).
+3. Pin PhishGuard from Chrome’s Extensions menu. Open [example.org](https://example.org), click the shield and choose **Scan Current Page**.
+4. Check **Current Page Status** in the popup. If you installed the extension with a tab already open, reload that tab first.
 
-## Installation
+## When the shield speaks up
 
-1. Clone or download this repository
-2. Open Chrome and go to `chrome://extensions/`
-3. Enable **Developer mode** (top right toggle)
-4. Click **Load unpacked** and select the `phishguard-extension` folder
-5. The PhishGuard shield icon will appear in your toolbar
+| Signal | What to do |
+| --- | --- |
+| A link is highlighted | Hover over it and compare the destination with the domain you expected. |
+| A form triggers a warning | Pause before submitting. Open the service from a trusted bookmark and check where it asks you to sign in. |
+| A block page appears | Close the tab and reach the site through a known address. |
 
----
+A clean scan can miss new threats. Check the domain before entering passwords or payment details.
 
-## Performance Metrics (Phase 2)
+## Tune protection
 
-| Scenario | Response Time | Notes |
-|----------|--------------|-------|
-| Cache hit | <10ms | 99% faster than full analysis |
-| Local analysis | 50-150ms | ML + indicators, no API call |
-| Ensemble (with API) | 5-8 seconds | Includes VirusTotal 5s processing |
-| Rate-limited fallback | 50-150ms | Gracefully falls back to local |
+Open **Settings** from the popup. Start with **Medium** sensitivity for warnings on suspicious sites. Choose **High** for more aggressive checks or **Low** to focus on confirmed threats. Select **Save Settings** after making changes.
 
-**Cache Impact**:
-- First scan of `example.com`: 5234ms (full analysis)
-- Second scan of `example.com`: 8ms (cache hit)
-- **Speedup: 654x faster**
+For VirusTotal lookups, enter your own API key in Settings. Review **Privacy Mode** before scanning sensitive URLs. Addresses can contain private document IDs or sign-in tokens. Keep API keys out of commits and screenshots.
 
----
+## What the extension can access
 
-## Configuration
+The [manifest](manifest.json) requests access to all sites, tabs and navigation events for page checks. It also requests local storage, notifications and clipboard read access. Review the [privacy policy source](privacy-policy.html) before enabling it in a daily browsing profile.
 
-Open the settings page by clicking the gear icon in the popup:
+## Inside a scan
 
-| Setting | Description |
-|---------|-------------|
-| VirusTotal API Key | Get a free key at [virustotal.com](https://www.virustotal.com). Without it, only the local indicator engine runs. |
-| Sensitivity | Detection threshold (low / medium / high) |
-| Privacy Mode | Hashes URLs before sending to VirusTotal |
-| Show Notifications | Toggle desktop notifications on block |
+| Component | Responsibility |
+| --- | --- |
+| [Service worker](background/service-worker.js) | Coordinates background checks and messages from tabs. |
+| [URL analyzer](background/ml-analyzer.js) | Evaluates URL features for phishing signals. |
+| [Content script](content/content-script.js) | Checks links and forms inside the page. |
+| [Popup](popup/popup.html) | Displays scan status, counters and quick actions. |
 
----
-
-## Storage
-
-| Storage | Key | Contents |
-|---------|-----|----------|
-| `chrome.storage.local` (encrypted) | `encrypted_api_key` | AES-256-GCM encrypted VirusTotal API key with IV and timestamp |
-| `chrome.storage.sync` | `whitelist`, `blacklist`, `sensitivity`, `privacyMode`, `showNotifications` | User settings (synced across devices) |
-| `chrome.storage.local` | `history` | Last 100 scanned URLs with results and timestamps |
-| `chrome.storage.local` | `stats` | Scan counters (total, malicious, suspicious, safe) |
-| `chrome.storage.local` | `consent_given` | Clipboard monitoring consent flag |
-| IndexedDB | `PhishGuardCache` → `urlScans` | Cached URL scan results with 7-day expiry |
-
----
-
-## Permissions
-
-| Permission | Reason |
-|------------|--------|
-| `storage` | Save settings, history, stats, and encrypted API keys |
-| `tabs` | Read the active tab URL for popup scans |
-| `webNavigation` | Intercept navigation events for auto-scanning |
-| `notifications` | Show block alerts |
-| `clipboardRead` | Detect clipboard hijacking attempts (with user consent) |
-| `<all_urls>` | Inject content script and analyze any URL |
-| Host: `https://www.virustotal.com/*` | VirusTotal API access |
-| Host: `https://openphish.com/*` | OpenPhish threat feed |
-| Host: `https://data.phishtank.com/*` | PhishTank threat intelligence |
-
----
-
-## Tech Stack
-
-- **Chrome Extension Manifest V3**
-- **Vanilla JavaScript** (ES6 modules)
-- **IndexedDB** for caching (persistent storage)
-- **Web Crypto API** for API key encryption (AES-256-GCM)
-- **VirusTotal API v3** for cloud threat intelligence
-- **OpenPhish** for live phishing feed
-- **Machine Learning** (heuristic-based feature extraction)
-
----
-
-## Security Features (Phase 1 & 2)
-
-✅ **API Key Encryption** — AES-256-GCM encryption with secure key derivation  
-✅ **Content Security Policy** — strict CSP prevents XSS attacks  
-✅ **Message Validation** — sender verification and rate limiting  
-✅ **Exact Domain Matching** — prevents whitelist/blacklist bypass  
-✅ **Clipboard Consent** — explicit user permission required  
-✅ **Privacy Policy** — transparent data handling disclosure  
-✅ **Rate Limiting** — protects against API quota exhaustion  
-✅ **Cache Isolation** — per-extension IndexedDB sandbox  
-
----
-
-## Development Roadmap
-
-### ✅ Phase 1: Security Hardening (Complete)
-- Encrypted API key storage
-- Content Security Policy
-- Message validation and rate limiting
-- Privacy policy and consent screens
-- MIT License
-
-### ✅ Phase 2: Core Functionality (Complete)
-- ML Analyzer integration
-- Ensemble scoring system
-- IndexedDB caching
-- VirusTotal rate limiting
-- Performance optimization
-
-### 🚧 Phase 3: Advanced Detection (Planned)
-- JavaScript behavior monitoring
-- Additional threat feeds (Google Safe Browsing, URLhaus)
-- DOM monitoring and visual fingerprinting
-- TensorFlow.js ML model
-
-### 📋 Phase 4: UX & Trust (Planned)
-- Enhanced risk reporting
-- False positive reporting system
-- Safe preview with screenshots
-- Onboarding flow
-
-### 🧪 Phase 5: Testing & QA (Planned)
-- Unit test suite (Jest)
-- Integration tests (Puppeteer)
-- Performance benchmarks
-- Security audit
-
----
+After editing the source, click **Reload** on the extension card and refresh your test page.
 
 ## Contributing
 
